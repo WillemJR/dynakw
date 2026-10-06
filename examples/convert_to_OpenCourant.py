@@ -7,7 +7,7 @@ import dynakw
 
 
 def write_as_radioss(dkw: dynakw.DynaKeywordReader, out_fname: str):
-    """ Translate LS-DYNA keyword file to a Radioss one.
+    """ Translate LS-DYNA keyword file to a OpenCourant one.
 
     Args:
       dkw (dynakw.DynaKeywordReader) :
@@ -85,7 +85,7 @@ fix below !!!
 
 # Set up argument parser
 parser = argparse.ArgumentParser(
-    description="Translate LS-DYNA keyword file to a Radioss one.")
+    description="Translate LS-DYNA keyword file to a OpenCourant one.")
 parser.add_argument(
     "input_file", help="Path to the input LS-DYNA keyword file.")
 args = parser.parse_args()
