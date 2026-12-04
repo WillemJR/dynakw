@@ -5,6 +5,7 @@ from typing import TextIO, List
 import numpy as np
 
 from dynakw.keywords.lsdyna_keyword import LSDynaKeyword
+from dynakw.core.parameter_ref import ParameterRef
 from dynakw.core.card_schema import CardField, CardSchema
 
 
@@ -247,9 +248,20 @@ class SectionShell(LSDynaKeyword):
             card_lines[line_idx], self._CARD1_SCHEMA)
         line_idx += 1
 
-        elform = int(self.cards["Card 1"]["ELFORM"][0])
-        nip    = int(self.cards["Card 1"]["NIP"][0])
-        icomp  = int(self.cards["Card 1"]["ICOMP"][0])
+        # ELFORM, NIP and ICOMP decide which cards follow.  Each may be a
+        # &VAR reference, whose value is not known here; that is only a
+        # problem where the layout actually depends on it, and there the
+        # block cannot be read safely (the reader then keeps it verbatim).
+        card1  = self.cards["Card 1"]
+        elform = card1["ELFORM"][0]
+        nip    = card1["NIP"][0]
+        icomp  = card1["ICOMP"][0]
+        if isinstance(icomp, ParameterRef):
+            raise ValueError(f"ICOMP = {icomp} decides whether Card 3 is present")
+        icomp = int(icomp)
+        if icomp == 1 and isinstance(nip, ParameterRef):
+            raise ValueError(f"NIP = {nip} decides how many Card 3 lines follow")
+        nip = int(nip) if not isinstance(nip, ParameterRef) else 0
 
         # Card 2 (required)
         if line_idx >= len(card_lines):
@@ -318,6 +330,9 @@ class SectionShell(LSDynaKeyword):
             line_idx += 1
 
         # User-defined element cards (ELFORM 101-105)
+        if isinstance(elform, ParameterRef) and line_idx < len(card_lines):
+            raise ValueError(f"ELFORM = {elform} decides whether the remaining "
+                             f"lines are user-defined element cards")
         if elform in [101, 102, 103, 104, 105] and line_idx < len(card_lines):
             cols  = ["NIPP", "NXDOF", "IUNF", "IHGF", "ITAJ", "LMC", "NHSV", "ILOC"]
             data  = self.parser.parse_line(card_lines[line_idx], ["I"] * 8)

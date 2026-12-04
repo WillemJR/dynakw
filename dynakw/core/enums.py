@@ -6,6 +6,7 @@ from enum import Enum, auto
 class KeywordType(Enum):
     """Enumeration of supported LS-DYNA keywords"""
     BOUNDARY_PRESCRIBED_MOTION = auto()
+    BOUNDARY_SPC = auto()
     BOUNDARY_SPC_SET = auto()
     CONSTRAINED_JOINT = auto()
     CONTACT_AUTOMATIC_SURFACE_TO_SURFACE = auto()

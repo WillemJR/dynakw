@@ -45,8 +45,10 @@ $#    sid       da1       da2       da3       da4    vrtoff
 $#   eid1      eid2      eid3      eid4      eid5      eid6      eid7      eid8
         1         2         3         4         5         6         7         8
 *BOUNDARY_SPC_NODE
-$#    nid     cid    dofx    dofy    dofz   dofrx   dofry   dofrz
-        1       0       1       1       1       1       1       1
+$      nid cid x y z rx ry rz
+$#     nid       cid      dofx      dofy      dofz     dofrx     dofry     dofrz
+         1         0         1         1         1         1         1         1
+         2         0         1         1         1         1         1         1
 *DATABASE_EXTENT_BINARY
 $#   neiph   neips    maxint  strflg  sigsfl  epsflg  nartm  intfor
          0       0         0       0       0       0       0       0

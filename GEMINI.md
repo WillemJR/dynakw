@@ -451,7 +451,16 @@ honest.
   names the closest registered keyword for the reader to judge.  Pinned by
   `test/test_unresolved_warning.py`.
 - **Malformed data**: A keyword block that raises an exception during parsing is logged
-  and returned as `Unknown("*UNKNOWN", …)`.  The rest of the file continues parsing.
+  at ERROR and returned as `Unknown` under its own keyword line, holding the block
+  verbatim, so a write reproduces it.  The rest of the file continues parsing.  A
+  keyword whose layout depends on a field value (`ICOMP`/`NIP`/`ELFORM` on
+  `*SECTION_SHELL`, `DOF`/`VAD` on `*BOUNDARY_PRESCRIBED_MOTION`) raises deliberately
+  when that field is a `&VAR` reference and the layout really depends on it.  The value
+  is not known while parsing, and guessing would mis-read the following cards.
+- **Selective reads**: `parameters()` and `set_parameters()` parse only the
+  `*PARAMETER` blocks when nothing has been read yet.  The other blocks are cached as
+  placeholders that `keywords()` and `find_keywords()` parse on first access, and that
+  `write()` passes through verbatim, so call order does not matter.
 - **Wrong-type fields**: `FormatParser.parse_line` catches `ValueError` from type
   conversion and stores the raw string.  This may cause a subsequent `astype` failure in
   the schema helpers, which is caught at the block level.

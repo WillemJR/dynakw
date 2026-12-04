@@ -286,7 +286,7 @@ def test_pattern_treats_the_leading_star_as_a_wildcard():
     the name.
     """
     assert [s.keyword for s in supported_keywords("*NODE")] == \
-        ["*NODE", "*SET_NODE"]
+        ["*BOUNDARY_SPC_NODE", "*NODE", "*SET_NODE"]
     assert [s.keyword for s in supported_keywords("[*]NODE")] == ["*NODE"]
 
 

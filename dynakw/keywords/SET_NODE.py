@@ -194,8 +194,12 @@ class SetNode(LSDynaKeyword):
         suffix = keyword_name.strip().upper()
         if suffix.startswith(cls.keyword_string):
             suffix = suffix[len(cls.keyword_string):]
-        if suffix.endswith("_COLLECT"):
-            suffix = suffix[:-len("_COLLECT")]
+        # Neither TITLE nor COLLECT changes the card layout.  Left on, an
+        # unrecognised suffix falls back to <BLANK> and GENERAL_TITLE would be
+        # parsed as a list of IDs.
+        for trailing in ("_TITLE", "_COLLECT", "_TITLE"):
+            if suffix.endswith(trailing):
+                suffix = suffix[:-len(trailing)]
         suffix = suffix.lstrip("_")
         return suffix if suffix in cls._OPTION1_VALUES else ""
 

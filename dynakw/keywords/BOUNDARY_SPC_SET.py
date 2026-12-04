@@ -120,7 +120,9 @@ class BoundarySpcSet(LSDynaKeyword):
         # lines above; restore it with the default times so that every
         # Card 1 row keeps its Card 2 row.
         if self.has_option("BIRTH_DEATH"):
-            n_sets = len(self.cards["Card 1"]["NSID"])
+            # Column 1 is NSID here and NID in the *BOUNDARY_SPC_NODE subclass.
+            first = self._CARD_1.fields[0].name
+            n_sets = len(self.cards["Card 1"][first])
             n_times = len(self.cards["Card 2"]["BIRTH"])
             if n_times < n_sets:
                 padded = self._parse_repeating_card(

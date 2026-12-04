@@ -4,6 +4,7 @@ from typing import TextIO, List
 import numpy as np
 
 from dynakw.keywords.lsdyna_keyword import LSDynaKeyword
+from dynakw.core.parameter_ref import ParameterRef
 from dynakw.core.card_schema import CardField, CardSchema
 
 
@@ -229,7 +230,15 @@ class BoundaryPrescribedMotion(LSDynaKeyword):
                 if schema is s3:
                     dof = vals[1]
                     vad = vals[2]
-                    if (dof is not None and abs(int(dof)) in {9, 10, 11}) or vad == 4:
+                    # Card 3 follows for DOF 9-11 or VAD 4.  A &VAR value is
+                    # not known here, so where it decides the layout the
+                    # block cannot be read safely and is kept verbatim.
+                    if isinstance(dof, ParameterRef):
+                        raise ValueError(f"DOF = {dof} decides whether Card 3 follows")
+                    dof_card3 = dof is not None and abs(int(dof)) in {9, 10, 11}
+                    if not dof_card3 and isinstance(vad, ParameterRef):
+                        raise ValueError(f"VAD = {vad} decides whether Card 3 follows")
+                    if dof_card3 or vad == 4:
                         if line_idx < len(card_lines):
                             card3_rows.append(self.parser.parse_line(
                                 card_lines[line_idx], f3_types, field_len=f3_lens))
@@ -244,8 +253,12 @@ class BoundaryPrescribedMotion(LSDynaKeyword):
 
         if card1_rows:
             arr = np.array(card1_rows, dtype=object)
+            # A column holding a &VAR reference stays object, as in the base
+            # class's _parse_repeating_card.
             self.cards["Card 1"] = {
-                f.name: arr[:, i].astype(self._DTYPE_MAP[f.type], copy=False)
+                f.name: arr[:, i].astype(
+                    object if any(isinstance(v, ParameterRef) for v in arr[:, i])
+                    else self._DTYPE_MAP[f.type], copy=False)
                 for i, f in enumerate(s1.fields)
             }
 

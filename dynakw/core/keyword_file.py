@@ -92,8 +92,18 @@ class DynaKeywordReader:
                 #return Unknown(keyword_line, filtered_lines[1:])
                 return Unknown(keyword_line, lines[1:])
         except Exception as e:
-            self.logger.error(f"Error {e} reading: \"{lines[0]}\"")
-            return Unknown("*UNKNOWN", [ 'Parsing failed' ])
+            return self._unparsed_block(lines, e)
+
+    def _unparsed_block(self, lines: List[str], error: Exception) -> LSDynaKeyword:
+        """Keep a block whose parsing failed, verbatim, as ``Unknown``.
+
+        The block is logged and passed through unchanged, so writing the file
+        back reproduces it rather than dropping it.
+        """
+        keyword_line = lines[0].strip().upper()
+        self.logger.error(f"Error {error} reading: \"{lines[0].strip()}\" "
+                          f"-- block kept verbatim as Unknown")
+        return Unknown(keyword_line, lines[1:])
 
     def _create_keyword_generator(self):
         """Creates a generator that yields keywords from the file."""
@@ -143,12 +153,14 @@ class DynaKeywordReader:
 
                     if keyword_class and kw_type in keyword_type_list:
                         return keyword_class(keyword_line, filtered_lines)
-                    else:
-                        #return Unknown(keyword_line, filtered_lines[1:])
-                        return Unknown(keyword_line, lines[1:])
+                    # Not parsed now.  The placeholder writes back verbatim,
+                    # and keeps its lines so that keywords() and
+                    # find_keywords() can parse it properly when asked.
+                    placeholder = Unknown(keyword_line, lines[1:])
+                    placeholder._deferred_lines = lines
+                    return placeholder
                 except Exception as e:
-                    self.logger.error(f"Error {e} reading: \"{lines[0]}\"")
-                    return Unknown("*UNKNOWN", [ 'Parsing failed' ])
+                    return self._unparsed_block(lines, e)
 
             for line in line_iterator:
                 if line.startswith('*') and not line.startswith('$'):
@@ -221,17 +233,51 @@ class DynaKeywordReader:
 
         return None
 
+    def _resolved(self, i: int) -> LSDynaKeyword:
+        """Return cached keyword *i*, parsing it first if it was deferred.
+
+        ``parameters()`` and ``set_parameters()`` parse only the *PARAMETER
+        blocks and cache every other block as a placeholder.  This is where a
+        placeholder becomes the keyword it really is.
+        """
+        kw = self._keywords[i]
+        lines = getattr(kw, "_deferred_lines", None)
+        if lines is not None:
+            kw = self._parse_keyword_block(lines)
+            self._keywords[i] = kw
+        return kw
+
+    def _ensure_generator(self, selective: Optional[List[KeywordType]] = None):
+        """Start reading the file, unless a read is already under way.
+
+        With *selective*, only those keyword types are parsed now.  An existing
+        generator or cache is never replaced: doing so would restart the file
+        and append every keyword a second time.
+        """
+        if self._keyword_generator is not None or self._fully_parsed:
+            return
+        if selective is not None and not self._keywords:
+            self._create_keyword_generator_readlisted(selective)
+        else:
+            self._create_keyword_generator()
+
     def keywords(self) -> Iterator[LSDynaKeyword]:
         """Iterator over keywords, reading from the file as needed."""
+        return self._iter_keywords(resolve=True)
+
+    def _iter_keywords(self, resolve: bool = True,
+                       selective: Optional[List[KeywordType]] = None
+                       ) -> Iterator[LSDynaKeyword]:
+        """Iterate over the cache, then the file.  With *resolve* False,
+        deferred placeholders are yielded as they are, unparsed."""
         def iterator_gen():
             i = 0
             while True:
                 if i < len(self._keywords):
-                    yield self._keywords[i]
+                    yield self._resolved(i) if resolve else self._keywords[i]
                     i += 1
                 elif not self._fully_parsed:
-                    if self._keyword_generator is None:
-                        self._create_keyword_generator()
+                    self._ensure_generator(selective)
                     try:
                         next_keyword = next(self._keyword_generator)
                         self._keywords.append(next_keyword)
@@ -258,7 +304,8 @@ class DynaKeywordReader:
         """Find all keywords of a specific type"""
         if not self._fully_parsed:
             self._read_all()
-        return [kw for kw in self._keywords if kw.type == keyword_type]
+        return [kw for kw in (self._resolved(i) for i in range(len(self._keywords)))
+                if kw.type == keyword_type]
         
     def _substitute_parameters_in_card(self, card: Dict[str, Any], updates_normalized: Dict[str, Any], key_pairs: List[Tuple[str, str]], context_name: str = "PARAMETER"):
         """
@@ -307,21 +354,18 @@ class DynaKeywordReader:
                             card[val_key][r] = new_val
                             self.logger.info(f"[{context_name}] Updated {p_name_str}: {old_val} -> {new_val}")
 
+    _PARAMETER_TYPES = [KeywordType.PARAMETER, KeywordType.PARAMETER_EXPRESSION]
+
     def parameters(self) -> Dict[str, Union[float, int, str]]:
         """
         Returns a dictionary of parameter names and values found in the file.
         """
-        # If not already parsing, set up selective parsing for efficiency
-        if 1:
-            self._create_keyword_generator_readlisted([
-                KeywordType.PARAMETER,
-                KeywordType.PARAMETER_EXPRESSION
-            ])
-        
         params = {}
-        
-        # Loop through all keywords
-        for kw in self.keywords():
+
+        # Parse only the *PARAMETER blocks if nothing has been read yet.  The
+        # rest are cached as placeholders that keywords() parses on demand.
+        for kw in self._iter_keywords(resolve=False,
+                                      selective=self._PARAMETER_TYPES):
              # --- Handle *PARAMETER ---
             if kw.type == KeywordType.PARAMETER:
                 card1 = kw.cards.get('Card 1')
@@ -370,16 +414,10 @@ class DynaKeywordReader:
         # Normalize dictionary keys to lower case for case-insensitive matching
         updates_normalized = {k.lower(): v for k, v in params_update_dict.items()}
 
-        # If not already parsing, set up selective parsing for efficiency
-        #if not self._fully_parsed and not self._keywords and self._keyword_generator is None:
-        if 1:
-            self._create_keyword_generator_readlisted([
-                KeywordType.PARAMETER,
-                KeywordType.PARAMETER_EXPRESSION
-            ])
-
-        # Loop through all keywords
-        for kw in self.keywords():
+        # Parse only the *PARAMETER blocks if nothing has been read yet; see
+        # parameters().  The edited keywords stay in the cache for write().
+        for kw in self._iter_keywords(resolve=False,
+                                      selective=self._PARAMETER_TYPES):
             
             # --- Handle *PARAMETER ---
             if kw.type == KeywordType.PARAMETER:
